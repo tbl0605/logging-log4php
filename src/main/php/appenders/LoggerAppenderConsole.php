@@ -58,19 +58,22 @@
 	}
 
 	public function activateOptions() {
-		$this->fp = fopen($this->target, 'w');
+		$this->fp = @fopen($this->target, 'w');
 		if(is_resource($this->fp) && $this->layout !== null) {
-			fwrite($this->fp, $this->layout->getHeader());
+			$this->write($this->layout->getHeader(), 'Failed writing layout header.');
 		}
 		$this->closed = (bool)is_resource($this->fp) === false;
+		if ($this->closed) {
+			$this->warn("Failed opening [{$this->target}]. Closing appender.");
+		}
 	}
 	
 	
 	public function close() {
 		if($this->closed != true) {
 			if (is_resource($this->fp) && $this->layout !== null) {
-				fwrite($this->fp, $this->layout->getFooter());
-				fclose($this->fp);
+				$this->write($this->layout->getFooter(), 'Failed writing layout footer.');
+				@fclose($this->fp);
 			}
 			$this->closed = true;
 		}
@@ -78,7 +81,26 @@
 
 	public function append(LoggerLoggingEvent $event) {
 		if (is_resource($this->fp) && $this->layout !== null) {
-			fwrite($this->fp, $this->layout->format($event));
+			$this->write($this->layout->format($event), 'Failed writing log event.');
+		}
+	}
+
+	/**
+	 * Writes a layout string to the opened stream. A null header or footer is
+	 * omitted: layouts return null when they have nothing to write, and passing
+	 * null to fwrite() is deprecated.
+	 *
+	 * @param mixed $text
+	 * @param string $failureMessage
+	 */
+	private function write($text, $failureMessage) {
+		// A layout result which is not a string must not raise a PHP warning.
+		$text = ($text === null) ? '' : LoggerUtils::toText($text);
+		if ($text === '') {
+			return;
+		}
+		if (@fwrite($this->fp, $text) === false) {
+			error_log('log4php: [LoggerAppenderConsole]: ' . $failureMessage);
 		}
 	}
 	
@@ -87,13 +109,18 @@
 	 * @param string $target
 	 */
 	public function setTarget($target) {
-		$value = trim($target);
+		if ($target !== null && !is_string($target) && !is_numeric($target)) {
+			$shown = LoggerUtils::exportValue($target);
+			$this->warn("Invalid value given for 'target' property: [$shown]. Property not set.");
+			return;
+		}
+		$value = $target === null ? '' : trim((string) $target);
 		if ($value == self::STDOUT || strtoupper($value) == 'STDOUT') {
 			$this->target = self::STDOUT;
 		} elseif ($value == self::STDERR || strtoupper($value) == 'STDERR') {
 			$this->target = self::STDERR;
 		} else {
-			$target = var_export($target);
+			$target = LoggerUtils::exportValue($target);
 			$this->warn("Invalid value given for 'target' property: [$target]. Property not set.");
 		}
 	}

@@ -68,7 +68,8 @@ class LoggerReflectionUtils {
 	public function setProperties($properties, $prefix) {
 		$len = strlen($prefix);
 		foreach ($properties as $key => $value) {
-			if(strpos($key, $prefix) === 0) {
+			// A key equal to the prefix does not name any property.
+			if(strlen($key) > $len && strpos($key, $prefix) === 0) {
 				if(strpos($key, '.', ($len + 1)) > 0) {
 					continue;
 				}

@@ -128,7 +128,7 @@ class LoggerAppenderPDO extends LoggerAppender {
 		}
 
 		// Parse the insert patterns; pattern parts are comma delimited
-		$pieces = explode(',', $this->insertPattern);
+		$pieces = explode(',', (string) $this->insertPattern);
 		$converterMap = LoggerLayoutPattern::getDefaultConverterMap();
 		foreach($pieces as $pattern) {
 			$parser = new LoggerPatternParser($pattern, $converterMap);
@@ -140,9 +140,13 @@ class LoggerAppenderPDO extends LoggerAppender {
 	
 	/** 
 	 * Connects to the database, and prepares the insert query.
-	 * @throws PDOException If connect or prepare fails.  
+	 * @throws PDOException If connect or prepare fails, or if the DSN is not set.
 	 */
 	protected function establishConnection() {
+		if ($this->dsn === null) {
+			throw new PDOException("Required parameter 'dsn' not set.");
+		}
+		
 		// Acquire database connection
 		$this->db = new PDO($this->dsn, $this->user, $this->password);
 		$this->db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -177,7 +181,12 @@ class LoggerAppenderPDO extends LoggerAppender {
 				// Otherwise reconnect and try to write again
 				} else {
 					$this->warn("Attempting a reconnect (attempt $attempt of {$this->reconnectAttempts}).");
-					$this->establishConnection();
+					try {
+						$this->establishConnection();
+					} catch (PDOException $ex) {
+						// The next attempt will fail and try again, or close the appender.
+						$this->warn("Failed reconnecting to database: " . $ex->getMessage());
+					}
 				}
 			}
 		}
@@ -204,7 +213,8 @@ class LoggerAppenderPDO extends LoggerAppender {
 	 * Closes the connection to the logging database
 	 */
 	public function close() {
-		// Close the connection (if any)
+		// Close the connection (if any). The prepared statement also holds it open.
+		$this->preparedInsert = null;
 		$this->db = null;
 		
 		// Close the appender
@@ -229,7 +239,7 @@ class LoggerAppenderPDO extends LoggerAppender {
 	}
 	
 	/** Returns the username. */
-	public function getUser($user) {
+	public function getUser() {
 		return $this->user;
 	}
 	
@@ -239,7 +249,7 @@ class LoggerAppenderPDO extends LoggerAppender {
 	}
 	
 	/** Returns the password. */
-	public function getPassword($password) {
+	public function getPassword() {
 		return $this->password;
 	}
 	
@@ -249,7 +259,7 @@ class LoggerAppenderPDO extends LoggerAppender {
 	}
 	
 	/** Returns the insert SQL. */
-	public function getInsertSQL($sql) {
+	public function getInsertSQL() {
 		return $this->insertSQL;
 	}
 
@@ -259,7 +269,7 @@ class LoggerAppenderPDO extends LoggerAppender {
 	}
 	
 	/** Returns the insert pattern. */
-	public function getInsertPattern($pattern) {
+	public function getInsertPattern() {
 		return $this->insertPattern;
 	}
 
@@ -269,7 +279,7 @@ class LoggerAppenderPDO extends LoggerAppender {
 	}
 	
 	/** Returns the table name. */
-	public function getTable($table) {
+	public function getTable() {
 		return $this->table;
 	}
 	

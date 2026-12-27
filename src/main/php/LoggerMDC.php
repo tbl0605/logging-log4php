@@ -46,6 +46,10 @@ class LoggerMDC {
 	 * @param string $value the value
 	 */
 	public static function put($key, $value) {
+		// A non-scalar key cannot be used as an array key.
+		if (!is_string($key) && !is_int($key)) {
+			$key = LoggerUtils::toText($key);
+		}
 		self::$map[$key] = $value;
 	}
   
@@ -57,6 +61,9 @@ class LoggerMDC {
 	 * 	for given key.
 	 */
 	public static function get($key) {
+		if (!is_string($key) && !is_int($key)) {
+			$key = LoggerUtils::toText($key);
+		}
 		return isset(self::$map[$key]) ? self::$map[$key] : '';
 	}
 
@@ -76,6 +83,9 @@ class LoggerMDC {
 	 * @param string $key The key to be removed.
 	 */
 	public static function remove($key) {
+		if (!is_string($key) && !is_int($key)) {
+			$key = LoggerUtils::toText($key);
+		}
 		unset(self::$map[$key]);
 	}
 	

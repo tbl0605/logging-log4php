@@ -125,23 +125,24 @@ class LoggerLayoutXml extends LoggerLayout {
 		$thread = $event->getThreadName();
 		$level = $event->getLevel()->toString();
 
-		$buf  = "<$ns:event logger=\"{$loggerName}\" level=\"{$level}\" thread=\"{$thread}\" timestamp=\"{$timeStamp}\">".PHP_EOL;
+		$buf  = "<$ns:event logger=\"" . $this->escapeAttribute($loggerName) . "\" level=\"{$level}\" thread=\"{$thread}\" timestamp=\"{$timeStamp}\">".PHP_EOL;
 		$buf .= "<$ns:message>"; 
-		$buf .= $this->encodeCDATA($event->getRenderedMessage()); 
+		$rendered = $event->getRenderedMessage();
+		$buf .= $this->encodeCDATA($rendered === null ? '' : (is_string($rendered) ? $rendered : LoggerUtils::toText($rendered))); 
 		$buf .= "</$ns:message>".PHP_EOL;
 
 		$ndc = $event->getNDC();
 		if(!empty($ndc)) {
-			$buf .= "<$ns:NDC><![CDATA[";
+			$buf .= "<$ns:NDC>";
 			$buf .= $this->encodeCDATA($ndc);
-			$buf .= "]]></$ns:NDC>".PHP_EOL;
+			$buf .= "</$ns:NDC>".PHP_EOL;
 		}
 		
 		$mdcMap = $event->getMDCMap();
 		if (!empty($mdcMap)) {
 			$buf .= "<$ns:properties>".PHP_EOL;
 			foreach ($mdcMap as $name=>$value) {
-				$buf .= "<$ns:data name=\"$name\" value=\"$value\" />".PHP_EOL;
+				$buf .= "<$ns:data name=\"" . $this->escapeAttribute($name) . "\" value=\"" . $this->escapeAttribute(LoggerUtils::toText($value)) . "\" />".PHP_EOL;
 			}
 			$buf .= "</$ns:properties>".PHP_EOL;
 		}
@@ -149,10 +150,10 @@ class LoggerLayoutXml extends LoggerLayout {
 		if ($this->getLocationInfo()) {
 			$locationInfo = $event->getLocationInformation();
 			$buf .= "<$ns:locationInfo ". 
-					"class=\"" . $locationInfo->getClassName() . "\" ".
-					"file=\"" .  htmlentities($locationInfo->getFileName(), ENT_QUOTES) . "\" ".
+					"class=\"" . $this->escapeAttribute($locationInfo->getClassName()) . "\" ".
+					"file=\"" .  $this->escapeHtml($locationInfo->getFileName()) . "\" ".
 					"line=\"" .  $locationInfo->getLineNumber() . "\" ".
-					"method=\"" . $locationInfo->getMethodName() . "\" ";
+					"method=\"" . $this->escapeAttribute($locationInfo->getMethodName()) . "\" ";
 			$buf .= "/>".PHP_EOL;
 		}
 
@@ -210,6 +211,28 @@ class LoggerLayoutXml extends LoggerLayout {
 	private function encodeCDATA($string) {
 		$string = str_replace(self::CDATA_END, self::CDATA_EMBEDDED_END, $string);
 		return self::CDATA_START . $string . self::CDATA_END;
+	}
+
+	/** Escapes the characters which are not allowed in a double-quoted XML attribute. */
+	private function escapeAttribute($string) {
+		if ($string !== null && !is_string($string) && !is_numeric($string) && !is_bool($string)) {
+			$string = LoggerUtils::toText($string);
+		}
+		return strtr((string) $string, array('&' => '&amp;', '<' => '&lt;', '"' => '&quot;'));
+	}
+
+	/**
+	 * Escapes a file name for an XML attribute. htmlentities() returns an empty string
+	 * when the text is not valid in the default charset: it is then read as ISO-8859-1
+	 * instead of being lost. ISO-8859-1 is used because every byte is defined in that encoding.
+	 */
+	private function escapeHtml($text) {
+		$text = ($text === null || is_string($text)) ? (string) $text : LoggerUtils::toText($text);
+		$escaped = htmlentities($text, ENT_QUOTES);
+		if ($escaped === '' && $text !== '') {
+			$escaped = htmlentities($text, ENT_QUOTES, 'ISO-8859-1');
+		}
+		return $escaped;
 	}
 }
 

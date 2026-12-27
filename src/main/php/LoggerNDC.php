@@ -170,7 +170,8 @@ class LoggerNDC {
 	 * @param string $message The new diagnostic context information.
 	 */
 	public static function push($message) {
-		array_push(self::$stack, (string)$message);
+		// Arrays and objects must not raise "Array to string conversion".
+		array_push(self::$stack, is_string($message) ? $message : LoggerUtils::toText($message));
 	}
 
 	/**

@@ -48,7 +48,7 @@ class LoggerAppenderEcho extends LoggerAppender {
 	public function close() {
 		if($this->closed != true) {
 			if(!$this->firstAppend) {
-				echo $this->layout->getFooter();
+				echo LoggerUtils::toText($this->layout->getFooter());
 			}
 		}
 		$this->closed = true;
@@ -57,10 +57,10 @@ class LoggerAppenderEcho extends LoggerAppender {
 	public function append(LoggerLoggingEvent $event) {
 		if($this->layout !== null) {
 			if($this->firstAppend) {
-				echo $this->layout->getHeader();
+				echo LoggerUtils::toText($this->layout->getHeader());
 				$this->firstAppend = false;
 			}
-			$text = $this->layout->format($event);
+			$text = LoggerUtils::toText($this->layout->format($event));
 			
 			if ($this->htmlLineBreaks) {
 				$text = nl2br($text);

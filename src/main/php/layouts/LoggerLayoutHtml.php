@@ -142,26 +142,26 @@ class LoggerLayoutHtml extends LoggerLayout {
 		}
 		$sbuf .= "</td>" . PHP_EOL;
 	
-		$sbuf .= "<td title=\"" . htmlentities($event->getLoggerName(), ENT_QUOTES) . " category\">";
-		$sbuf .= htmlentities($event->getLoggerName(), ENT_QUOTES);
+		$sbuf .= "<td title=\"" . $this->escape($event->getLoggerName()) . " category\">";
+		$sbuf .= $this->escape($event->getLoggerName());
 		$sbuf .= "</td>" . PHP_EOL;
 	
 		if ($this->locationInfo) {
 			$locInfo = $event->getLocationInformation();
 			$sbuf .= "<td>";
-			$sbuf .= htmlentities($locInfo->getFileName(), ENT_QUOTES). ':' . $locInfo->getLineNumber();
+			$sbuf .= $this->escape($locInfo->getFileName()). ':' . $locInfo->getLineNumber();
 			$sbuf .= "</td>" . PHP_EOL;
 		}
 
 		$sbuf .= "<td title=\"Message\">";
-		$sbuf .= htmlentities($event->getRenderedMessage(), ENT_QUOTES);
+		$sbuf .= $this->escape($event->getRenderedMessage());
 		$sbuf .= "</td>" . PHP_EOL;
 
 		$sbuf .= "</tr>" . PHP_EOL;
 		
 		if ($event->getNDC() != null) {
 			$sbuf .= "<tr><td bgcolor=\"#EEEEEE\" style=\"font-size : xx-small;\" colspan=\"6\" title=\"Nested Diagnostic Context\">";
-			$sbuf .= "NDC: " . htmlentities($event->getNDC(), ENT_QUOTES);
+			$sbuf .= "NDC: " . $this->escape($event->getNDC());
 			$sbuf .= "</td></tr>" . PHP_EOL;
 		}
 		return $sbuf;
@@ -210,5 +210,19 @@ class LoggerLayoutHtml extends LoggerLayout {
 		$sbuf .= "</body></html>";
 
 		return $sbuf;
+	}
+
+	/**
+	 * Escapes a text for HTML. htmlentities() returns an empty string when the text is not
+	 * valid in the default charset: it is then read as ISO-8859-1 instead of being lost.
+	 * ISO-8859-1 is used because every byte is defined in that encoding.
+	 */
+	private function escape($text) {
+		$text = ($text === null || is_string($text)) ? (string) $text : LoggerUtils::toText($text);
+		$escaped = htmlentities($text, ENT_QUOTES);
+		if ($escaped === '' && $text !== '') {
+			$escaped = htmlentities($text, ENT_QUOTES, 'ISO-8859-1');
+		}
+		return $escaped;
 	}
 }

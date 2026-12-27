@@ -52,22 +52,31 @@
 class LoggerConfigurationAdapterPHP implements LoggerConfigurationAdapter
 {
 	public function convert($url) {
-		if (!file_exists($url)) {
+		if (!@file_exists($url)) {
 			throw new LoggerException("File [$url] does not exist.");
 		}
 		
 		// Load the config file
-		$data = @file_get_contents($url);
+		// error_get_last() is not updated when the application error handler returns true.
+		$error = 'unknown error';
+		set_error_handler(function ($severity, $message) use (&$error) {
+			$error = trim($message);
+			return true;
+		});
+		try {
+			$data = file_get_contents($url);
+		} finally {
+			restore_error_handler();
+		}
 		if ($data === false) {
-			$error = error_get_last();
-			throw new LoggerException("Error loading config file: {$error['message']}");
+			throw new LoggerException("Error loading config file: $error");
 		}
 		
-		$config = @eval('?>' . $data);
-		
-		if ($config === false) {
-			$error = error_get_last();
-			throw new LoggerException("Error parsing configuration: " . $error['message']);
+		// Since PHP 7, eval() throws a ParseError instead of returning false.
+		try {
+			$config = @eval('?>' . $data);
+		} catch (ParseError $e) {
+			throw new LoggerException("Error parsing configuration: {$e->getMessage()} in $url on line {$e->getLine()}", 0, $e);
 		}
 		
 		if (empty($config)) {

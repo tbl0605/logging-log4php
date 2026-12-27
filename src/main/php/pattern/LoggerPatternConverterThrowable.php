@@ -32,7 +32,20 @@ class LoggerPatternConverterThrowable extends LoggerPatternConverter {
 		$info = $event->getThrowableInformation();
 		if (isset($info)) {
 			$ex = $info->getThrowable();
-			return (string) $ex . PHP_EOL;
+			if ($ex === null) {
+				// The event was serialized without its throwable, which could not be serialized.
+				return implode("\n", $info->getStringRepresentation()) . PHP_EOL;
+			}
+			// A throwable whose string conversion fails must not abort the request.
+			try {
+				$text = (string) $ex;
+			} catch (Throwable $e) {
+				$text = null;
+			}
+			if (!is_string($text)) {
+				$text = LoggerUtils::toText($ex);
+			}
+			return $text . PHP_EOL;
 		}
 		return '';
 	}

@@ -81,12 +81,14 @@ class LoggerPatternParser {
 			$this->addLiteral('');
 			return $this->head;
 		}
+		if (!is_string($this->pattern)) {
+			throw new LoggerException("The layout pattern must be a string.");
+		}
 		
 		// Find all conversion words in the conversion pattern
 		$count = preg_match_all($this->regex, $this->pattern, $matches, PREG_OFFSET_CAPTURE);
 		if ($count === false) {
-			$error = error_get_last();
-			throw new LoggerException("Failed parsing layotut pattern: {$error['message']}");
+			throw new LoggerException("Failed parsing layout pattern: PCRE error " . preg_last_error() . ".");
 		}
 		
 		$prevEnd = 0;
@@ -231,6 +233,12 @@ class LoggerPatternParser {
 			$maxPart = (int) $parts[1];
 			$info->max = abs($maxPart);
 			$info->trimLeft = ($maxPart < 0);
+		}
+
+		// A huge width makes str_repeat() exhaust memory while formatting the event.
+		if ($info->min > 100000 || ($info->max !== PHP_INT_MAX && $info->max > 100000)) {
+			trigger_error("log4php: Invalid modifier in conversion pattern: [$modifiers]. Ignoring modifier.", E_USER_WARNING);
+			return new LoggerFormattingInfo();
 		}
 	
 		return $info;

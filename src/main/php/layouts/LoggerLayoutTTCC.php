@@ -189,7 +189,11 @@ class LoggerLayoutTTCC extends LoggerLayout {
 			}
 		}
 		
-		$format .= '- '.$event->getRenderedMessage();
+		$message = $event->getRenderedMessage();
+		if ($message !== null && !is_string($message)) {
+			$message = LoggerUtils::toText($message);
+		}
+		$format .= '- '.$message;
 		$format .= PHP_EOL;
 		
 		return $format;

@@ -191,7 +191,13 @@ class LoggerAppenderMongoDB extends LoggerAppender {
 
 		$throwableInfo = $event->getThrowableInformation();
 		if ($throwableInfo != null) {
-			$document['exception'] = $this->formatThrowable($throwableInfo->getThrowable());
+			$throwable = $throwableInfo->getThrowable();
+			if ($throwable !== null) {
+				$document['exception'] = $this->formatThrowable($throwable);
+			} else {
+				// The event was serialized without its throwable, which could not be serialized.
+				$document['exception'] = array('message' => implode("\n", $throwableInfo->getStringRepresentation()));
+			}
 		}
 		
 		return $document;
@@ -238,6 +244,11 @@ class LoggerAppenderMongoDB extends LoggerAppender {
 	 * @param string $host
 	 */
 	public function setHost($host) {
+		if (!is_string($host) && !is_numeric($host)) {
+			$this->warn("Invalid value given for 'host' property. Property not changed.");
+			return;
+		}
+		$host = (string) $host;
 		if (!preg_match('/^mongodb\:\/\//', $host)) {
 			$host = self::DEFAULT_MONGO_URL_PREFIX . $host;
 		}

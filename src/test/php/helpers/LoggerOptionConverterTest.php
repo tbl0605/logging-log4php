@@ -144,4 +144,49 @@ class LoggerOptionConverterTest extends PHPUnit_Framework_TestCase {
     	$expected = PHPUNIT_TEMP_DIR . '/log.txt';
     	self::assertSame($expected, $actual);
     }
+
+    public function testToStringExObject() {
+    	self::assertSame('ok', LoggerOptionConverter::toStringEx(new LoggerOptionConverterTestString()));
+    }
+
+    /**
+     * @expectedException LoggerException
+     */
+    public function testToStringExThrowingObject() {
+    	LoggerOptionConverter::toStringEx(new LoggerOptionConverterTestThrow());
+    }
+
+    /**
+     * @expectedException LoggerException
+     */
+    public function testToStringExBadReturn() {
+    	LoggerOptionConverter::toStringEx(new LoggerOptionConverterTestBadReturn());
+    }
+
+    /**
+     * @expectedException LoggerException
+     * @expectedExceptionMessage Given value [Object(LoggerOptionConverterTestCircular)] cannot be converted to boolean.
+     */
+    public function testToBooleanExCircular() {
+    	LoggerOptionConverter::toBooleanEx(new LoggerOptionConverterTestCircular());
+    }
+}
+
+class LoggerOptionConverterTestString {
+	public function __toString() { return 'ok'; }
+}
+
+class LoggerOptionConverterTestThrow {
+	public function __toString() { throw new Error('tostring-error'); }
+}
+
+class LoggerOptionConverterTestBadReturn {
+	public function __toString() { return array('x'); }
+}
+
+class LoggerOptionConverterTestCircular {
+	public $self;
+	public function __construct() {
+		$this->self = $this;
+	}
 }

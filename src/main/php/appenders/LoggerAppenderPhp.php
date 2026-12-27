@@ -38,12 +38,19 @@ class LoggerAppenderPhp extends LoggerAppender {
 
 	public function append(LoggerLoggingEvent $event) {
 		$level = $event->getLevel();
+		$message = LoggerUtils::toText($this->layout->format($event));
 		if($level->isGreaterOrEqual(LoggerLevel::getLevelError())) {
-			trigger_error($this->layout->format($event), E_USER_ERROR);
+			if (PHP_VERSION_ID >= 80400) {
+				// Passing E_USER_ERROR is deprecated since PHP 8.4. The @ only hides this notice:
+				// since PHP 8.0, it does not silence the fatal error itself.
+				@trigger_error($message, E_USER_ERROR);
+			} else {
+				trigger_error($message, E_USER_ERROR);
+			}
 		} else if ($level->isGreaterOrEqual(LoggerLevel::getLevelWarn())) {
-			trigger_error($this->layout->format($event), E_USER_WARNING);
+			trigger_error($message, E_USER_WARNING);
 		} else {
-			trigger_error($this->layout->format($event), E_USER_NOTICE);
+			trigger_error($message, E_USER_NOTICE);
 		}
 	}
 }

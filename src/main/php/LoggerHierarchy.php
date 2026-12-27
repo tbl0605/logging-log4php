@@ -94,6 +94,9 @@ class LoggerHierarchy {
 	 * @return boolean
 	 */
 	public function exists($name) {
+		if (!is_string($name) && !is_int($name)) {
+			return false;
+		}
 		return isset($this->loggers[$name]);
 	}
 
@@ -112,6 +115,10 @@ class LoggerHierarchy {
 	 * @return Logger Logger instance.
 	 */
 	public function getLogger($name) {
+		// A non-scalar name cannot be used as an array key.
+		if (!is_string($name) && !is_int($name)) {
+			$name = LoggerUtils::toText($name);
+		}
 		if(!isset($this->loggers[$name])) {
 			$logger = new Logger($name);
 

@@ -30,6 +30,8 @@
  * - **append** - If set to true, the appender will append to the file, 
  *     otherwise the file contents will be overwritten.
  * - **maxBackupIndex** - Maximum number of backup files to keep. Default is 1.
+ *     If set to 0, the log file is truncated when it reaches maxFileSize and no
+ *     backup files are created.
  * - **maxFileSize** - Maximum allowed file size (in bytes) before rolling 
  *     over. Suffixes "KB", "MB" and "GB" are allowed. 10KB = 10240 bytes, etc.
  *     Default is 10M.
@@ -118,122 +120,165 @@ class LoggerAppenderRollingFile extends LoggerAppenderFile {
 	private function rollOver() {
 		// If maxBackups <= 0, then there is no file renaming to be done.
 		if($this->maxBackupIndex > 0) {
+			// Only shift the archives up to the first free index. A rollover that failed
+			// halfway leaves a gap; trying again must not delete one more old archive.
+			$free = 1;
+			while ($free < $this->maxBackupIndex && @file_exists($this->getBackupFile($free))) {
+				$free++;
+			}
+
 			// Delete the oldest file, to keep Windows happy.
-			$file = $this->file . '.' . $this->maxBackupIndex;
-			
-			if (file_exists($file) && !unlink($file)) {
+			$file = $this->getBackupFile($free);
+			if (@file_exists($file) && !@unlink($file)) {
 				throw new LoggerException("Unable to delete oldest backup file from [$file].");
 			}
 
-			// Map {(maxBackupIndex - 1), ..., 2, 1} to {maxBackupIndex, ..., 3, 2}
-			$this->renameArchievedLogs($this->file);
+			// Map {(free - 1), ..., 2, 1} to {free, ..., 3, 2}
+			$this->renameArchievedLogs($free);
 	
 			// Backup the active file
-			$this->moveToBackup($this->file);
+			$this->moveToBackup($this->resolvePath($this->file));
 		}
 		
 		// Truncate the active file
-		ftruncate($this->fp, 0);
-		rewind($this->fp);
+		if (!is_resource($this->fp) || @ftruncate($this->fp, 0) === false) {
+			if ($this->maxBackupIndex > 0) {
+				// The active file still has its content: do not keep a duplicate that the
+				// next rollover would archive, pushing out an older backup.
+				@unlink($this->getBackupFile(1));
+			}
+			throw new LoggerException("Unable to truncate active log file [" . $this->file . "].");
+		}
+		if (@rewind($this->fp) === false) {
+			throw new LoggerException("Unable to rewind active log file [" . $this->file . "].");
+		}
+	}
+	
+	/** Returns the path of the backup file with the given index. */
+	private function getBackupFile($index) {
+		return $this->resolvePath($this->file) . '.' . $index . ($this->compress ? '.gz' : '');
 	}
 	
 	private function moveToBackup($source) {
-		if ($this->compress) {
-			$target = $source . '.1.gz';
-			$this->compressFile($source, $target);
-		} else {
-			$target = $source . '.1';
-			copy($source, $target);
+		$target = $this->getBackupFile(1);
+		try {
+			if ($this->compress) {
+				$this->compressFile($source, $target);
+			} else if (!@copy($source, $target)) {
+				throw new LoggerException("Unable to copy [$source] to [$target].");
+			}
+		} catch (LoggerException $ex) {
+			// The active file is kept. Remove the incomplete backup, otherwise the next
+			// rollover would archive it and push out a complete one.
+			@unlink($target);
+			throw $ex;
 		}
 	}
 	
 	private function compressFile($source, $target) {
 		$target = 'compress.zlib://' . $target;
-		
-		$fin = fopen($source, 'rb');
+
+		// Copy first: on Windows the active handle is opened in append mode and
+		// flock()'ed, so a second reader can fail with Permission denied.
+		$snapshot = $source . '.compressing';
+		if (!@copy($source, $snapshot)) {
+			throw new LoggerException("Unable to snapshot file for compression: [$source].");
+		}
+
+		$fin = @fopen($snapshot, 'rb');
 		if ($fin === false) {
-			throw new LoggerException("Unable to open file for reading: [$source].");
+			@unlink($snapshot);
+			throw new LoggerException("Unable to open file for reading: [$snapshot].");
 		}
 		
-		$fout = fopen($target, 'wb');
+		$fout = @fopen($target, 'wb');
 		if ($fout === false) {
+			@fclose($fin);
+			@unlink($snapshot);
 			throw new LoggerException("Unable to open file for writing: [$target].");
 		}
 	
 		while (!feof($fin)) {
-			$chunk = fread($fin, self::COMPRESS_CHUNK_SIZE);
-			if (false === fwrite($fout, $chunk)) {
+			$chunk = @fread($fin, self::COMPRESS_CHUNK_SIZE);
+			if ($chunk === false) {
+				@fclose($fin);
+				@fclose($fout);
+				@unlink($snapshot);
+				throw new LoggerException("Failed reading file to compress: [$source].");
+			}
+			if ($chunk === '') {
+				break;
+			}
+			if (@fwrite($fout, $chunk) !== strlen($chunk)) {
+				@fclose($fin);
+				@fclose($fout);
+				@unlink($snapshot);
 				throw new LoggerException("Failed writing to compressed file.");
 			}
 		}
 	
-		fclose($fin);
-		fclose($fout);
+		@fclose($fin);
+		$closed = @fclose($fout);
+		@unlink($snapshot);
+		if ($closed === false) {
+			throw new LoggerException("Failed closing compressed file.");
+		}
 	}
 	
-	private function renameArchievedLogs($fileName) {
-		for($i = $this->maxBackupIndex - 1; $i >= 1; $i--) {
-			
-			$source = $fileName . "." . $i;
-			if ($this->compress) {
-				$source .= '.gz';
-			}
-			
-			if(file_exists($source)) {
-				$target = $fileName . '.' . ($i + 1);
-				if ($this->compress) {
-					$target .= '.gz';
-				}				
-				
-				rename($source, $target);
+	private function renameArchievedLogs($free) {
+		for($i = $free - 1; $i >= 1; $i--) {
+			$source = $this->getBackupFile($i);
+			if(@file_exists($source)) {
+				$target = $this->getBackupFile($i + 1);
+				if (!@rename($source, $target)) {
+					throw new LoggerException("Unable to rename [$source] to [$target].");
+				}
 			}
 		}
 	}
 	
 	/**
-	 * Writes a string to the target file. Opens file if not already open.
-	 * @param string $string Data to write.
+	 * Writes a string while holding the exclusive lock, then rolls over if needed.
+	 *
+	 * @param string $string
+	 * @return boolean
 	 */
-	protected function write($string) {
-		// Lazy file open
-		if(!isset($this->fp)) {
-			if ($this->openFile() === false) {
-				return; // Do not write if file open failed.
-			}
+	protected function writeToOpenFile($string) {
+		if (!is_resource($this->fp)) {
+			return false;
 		}
-		
-		// Lock the file while writing and possible rolling over
-		if(flock($this->fp, LOCK_EX)) {
-			
-			// Write to locked file
-			if(fwrite($this->fp, (string) $string) === false) {
-				$this->warn("Failed writing to file. Closing appender.");
-				$this->closed = true;
+
+		if(@flock($this->fp, LOCK_EX)) {
+			if(!$this->writeBytes($string, true)) {
+				@flock($this->fp, LOCK_UN);
+				return false;
 			}
 			
 			// Stats cache must be cleared, otherwise filesize() returns cached results
 			// If supported (PHP 5.3+), clear only the state cache for the target file
+			$file = $this->resolvePath($this->file);
 			if ($this->clearConditional) {
-				clearstatcache(true, $this->file);
+				clearstatcache(true, $file);
 			} else {
 				clearstatcache();
 			}
 			
-			// Rollover if needed
-			if (filesize($this->file) > $this->maxFileSize) {
+			// Rollover if needed. A failed rollover must not disable the appender:
+			// the event is already written, and the next event can try again.
+			if (@filesize($file) > $this->maxFileSize) {
 				try {
 					$this->rollOver();
 				} catch (LoggerException $ex) {
-					$this->warn("Rollover failed: " . $ex->getMessage() . " Closing appender.");
-					$this->closed = true;
+					$this->reportLoggingFailure("Rollover failed: " . $ex->getMessage());
 				}
 			}
 			
-			flock($this->fp, LOCK_UN);
-		} else {
-			$this->warn("Failed locking file for writing. Closing appender.");
-			$this->closed = true;
+			@flock($this->fp, LOCK_UN);
+			return true;
 		}
+
+		$this->reportLoggingFailure("Failed locking file for writing [" . $this->getTargetFile() . "].");
+		return false;
 	}
 	
 	public function activateOptions() {
@@ -241,16 +286,28 @@ class LoggerAppenderRollingFile extends LoggerAppenderFile {
 		
 		if ($this->compress && !extension_loaded('zlib')) {
 			$this->warn("The 'zlib' extension is required for file compression. Disabling compression.");
-			$this->compression = false;
+			$this->compress = false;
 		}
 	}
 	
 	/**
 	 * Set the 'maxBackupIndex' parameter.
+	 * Accepts 0 (truncate without backups) or a positive integer.
 	 * @param integer $maxBackupIndex
 	 */
 	public function setMaxBackupIndex($maxBackupIndex) {
-		$this->setPositiveInteger('maxBackupIndex', $maxBackupIndex);
+		if (is_integer($maxBackupIndex) && $maxBackupIndex >= 0) {
+			$this->maxBackupIndex = $maxBackupIndex;
+			return;
+		}
+		// The range is checked first: casting INF, NAN or 1e30 raises a warning since PHP 8.5.
+		if (is_numeric($maxBackupIndex) && $maxBackupIndex >= 0 && $maxBackupIndex < PHP_INT_MAX && $maxBackupIndex == (int) $maxBackupIndex) {
+			$this->maxBackupIndex = (int) $maxBackupIndex;
+			return;
+		}
+
+		$value = LoggerUtils::exportValue($maxBackupIndex);
+		$this->warn("Invalid value given for 'maxBackupIndex' property: [$value]. Expected a non-negative integer. Property not changed.");
 	}
 	
 	/**

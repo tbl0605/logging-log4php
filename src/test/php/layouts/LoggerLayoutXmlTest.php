@@ -106,7 +106,7 @@ class LoggerLayoutXmlTest extends PHPUnit_Framework_TestCase {
 		
 		$expected = "<log4php:event logger=\"test\" level=\"ERROR\" thread=\"$thread\" timestamp=\"$timestamp\">" . PHP_EOL . 
 			"<log4php:message><![CDATA[testmessage]]></log4php:message>" . PHP_EOL . 
-			"<log4php:NDC><![CDATA[<![CDATA[foo bar]]>]]></log4php:NDC>"  .  PHP_EOL  . 
+			"<log4php:NDC><![CDATA[foo bar]]></log4php:NDC>"  .  PHP_EOL  . 
 			"<log4php:locationInfo class=\"LoggerLoggingEvent\" file=\"NA\" line=\"NA\" "  . 
 			"method=\"getLocationInformation\" />" . PHP_EOL . 
 			"</log4php:event>" . PHP_EOL;

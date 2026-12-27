@@ -34,7 +34,7 @@ abstract class LoggerConfigurable {
 		try {
 			$this->$property = LoggerOptionConverter::toBooleanEx($value);
 		} catch (Exception $ex) {
-			$value = var_export($value, true);
+			$value = LoggerUtils::exportValue($value);
 			$this->warn("Invalid value given for '$property' property: [$value]. Expected a boolean value. Property not changed.");
 		}
 	}
@@ -44,7 +44,7 @@ abstract class LoggerConfigurable {
 		try {
 			$this->$property = LoggerOptionConverter::toIntegerEx($value);
 		} catch (Exception $ex) {
-			$value = var_export($value, true);
+			$value = LoggerUtils::exportValue($value);
 			$this->warn("Invalid value given for '$property' property: [$value]. Expected an integer. Property not changed.");
 		}
 	}
@@ -54,7 +54,7 @@ abstract class LoggerConfigurable {
 		try {
 			$this->$property = LoggerOptionConverter::toLevelEx($value);
 		} catch (Exception $ex) {
-			$value = var_export($value, true);
+			$value = LoggerUtils::exportValue($value);
 			$this->warn("Invalid value given for '$property' property: [$value]. Expected a level value. Property not changed.");
 		}
 	}
@@ -64,7 +64,7 @@ abstract class LoggerConfigurable {
 		try {
 			$this->$property = LoggerOptionConverter::toPositiveIntegerEx($value);
 		} catch (Exception $ex) {
-			$value = var_export($value, true);
+			$value = LoggerUtils::exportValue($value);
 			$this->warn("Invalid value given for '$property' property: [$value]. Expected a positive integer. Property not changed.");
 		}
 	}
@@ -74,7 +74,7 @@ abstract class LoggerConfigurable {
 		try {
 			$this->$property = LoggerOptionConverter::toFileSizeEx($value);
 		} catch (Exception $ex) {
-			$value = var_export($value, true);
+			$value = LoggerUtils::exportValue($value);
 			$this->warn("Invalid value given for '$property' property: [$value]. Expected a file size value.  Property not changed.");
 		}
 	}
@@ -84,7 +84,7 @@ abstract class LoggerConfigurable {
 		try {
 			$this->$property = LoggerOptionConverter::toNumericEx($value);
 		} catch (Exception $ex) {
-			$value = var_export($value, true);
+			$value = LoggerUtils::exportValue($value);
 			$this->warn("Invalid value given for '$property' property: [$value]. Expected a number. Property not changed.");
 		}
 	}
@@ -101,8 +101,8 @@ abstract class LoggerConfigurable {
 			try {
 				$value = LoggerOptionConverter::toStringEx($value);
 				$this->$property = LoggerOptionConverter::substConstants($value);
-			} catch (Exception $ex) {
-				$value = var_export($value, true);
+			} catch (Throwable $ex) {
+				$value = LoggerUtils::exportValue($value);
 				$this->warn("Invalid value given for '$property' property: [$value]. Expected a string. Property not changed.");
 			}
 		}

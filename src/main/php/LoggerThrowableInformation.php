@@ -64,4 +64,17 @@ class LoggerThrowableInformation {
 		
 		return $this->throwableArray;
 	}
+
+	/**
+	 * Returns a copy which only holds the string representation, for throwables that
+	 * cannot be serialized.
+	 *
+	 * @return LoggerThrowableInformation
+	 */
+	public function withoutThrowable() {
+		$copy = clone $this;
+		$copy->getStringRepresentation();
+		$copy->throwable = null;
+		return $copy;
+	}
 }

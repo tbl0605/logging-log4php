@@ -50,6 +50,6 @@ class LoggerLayoutSerialized extends LoggerLayout {
 		if($this->locationInfo) {
 			$event->getLocationInformation();
 		}
-		return serialize($event) . PHP_EOL;
+		return $event->toString() . PHP_EOL;
 	}
 }

@@ -51,6 +51,9 @@ class LoggerLayoutSimple extends LoggerLayout {
 	public function format(LoggerLoggingEvent $event) {
 		$level = $event->getLevel();
 		$message = $event->getRenderedMessage();
+		if ($message !== null && !is_string($message)) {
+			$message = LoggerUtils::toText($message);
+		}
 		return "$level - $message" . PHP_EOL;
 	}
 }

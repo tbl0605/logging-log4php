@@ -238,6 +238,50 @@ class LoggerRendererMapTest extends PHPUnit_Framework_TestCase {
 
 		self::assertSame($expected, $actual);
 	}
-	
-	
+
+	public function testThrowingRendererDoesNotAbort()
+	{
+		$map = new LoggerRendererMap();
+		$map->addRenderer('LoggerRendererMapTestThrowingTarget', 'LoggerRendererMapTestThrowingRenderer');
+		$actual = $map->findAndRender(new LoggerRendererMapTestThrowingTarget());
+		self::assertSame('Object(LoggerRendererMapTestThrowingTarget)', $actual);
+	}
+
+	public function testNonStringRendererResult()
+	{
+		$map = new LoggerRendererMap();
+		$map->addRenderer('LoggerRendererMapTestArrayTarget', 'LoggerRendererMapTestArrayRenderer');
+		$actual = $map->findAndRender(new LoggerRendererMapTestArrayTarget());
+		self::assertSame('Array', $actual);
+	}
+
+	public function testExceptionRendererFailedToString()
+	{
+		$ex = new LoggerRendererMapTestBadException('bad');
+		$map = new LoggerRendererMap();
+		$actual = $map->findAndRender($ex);
+		self::assertSame('Object(LoggerRendererMapTestBadException)', $actual);
+	}
+}
+
+class LoggerRendererMapTestThrowingTarget {}
+
+class LoggerRendererMapTestThrowingRenderer implements LoggerRenderer {
+	public function render($input) {
+		throw new Exception('render-failed');
+	}
+}
+
+class LoggerRendererMapTestArrayTarget {}
+
+class LoggerRendererMapTestArrayRenderer implements LoggerRenderer {
+	public function render($input) {
+		return array('x');
+	}
+}
+
+class LoggerRendererMapTestBadException extends Exception {
+	public function __toString() {
+		throw new Exception('ex-tostring');
+	}
 }

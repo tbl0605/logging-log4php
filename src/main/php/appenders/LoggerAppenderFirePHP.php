@@ -58,6 +58,7 @@ class LoggerAppenderFirePHP extends LoggerAppender {
 			$this->console = FirePHP::to($this->target)->console();
 			$this->closed = false;
 		} else {
+			$this->closed = true;
 			$this->warn('FirePHP is not installed correctly. Closing appender.');
 		}
 	}

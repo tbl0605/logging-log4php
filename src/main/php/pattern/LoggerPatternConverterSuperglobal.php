@@ -90,7 +90,7 @@ abstract class LoggerPatternConverterSuperglobal extends LoggerPatternConverter 
 		else {
 			$values = array();
 			foreach($source as $key => $value) {
-				$values[] = "$key=$value";
+				$values[] = $key . '=' . LoggerUtils::toText($value);
 			}
 			$this->value = implode(', ', $values);			
 		}

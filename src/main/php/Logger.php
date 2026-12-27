@@ -338,7 +338,8 @@ class Logger {
 		if($appender instanceof LoggerAppender) {
 			$appender->close();
 			unset($this->appenders[$appender->getName()]);
-		} else if (is_string($appender) and isset($this->appenders[$appender])) {
+		} else if ((is_string($appender) || is_int($appender)) && isset($this->appenders[$appender])) {
+			// PHP converts numeric names to integers when they are used as array keys.
 			$this->appenders[$appender]->close();
 			unset($this->appenders[$appender]);
 		}
@@ -357,7 +358,10 @@ class Logger {
 	 * @return LoggerAppender
 	 */
 	public function getAppender($name) {
-		return $this->appenders[$name];
+		if (!is_string($name) && !is_int($name)) {
+			return null;
+		}
+		return isset($this->appenders[$name]) ? $this->appenders[$name] : null;
 	}
 
 	/**
@@ -403,10 +407,20 @@ class Logger {
 	 * Use LoggerLevel::getLevelXXX() methods to get a LoggerLevel object, e.g.
 	 * <code>$logger->setLevel(LoggerLevel::getLevelInfo());</code>
 	 *
-	 * @param LoggerLevel $level The level to set, or NULL to clear the logger level.
+	 * @param LoggerLevel|string|integer $level The level to set, a level name, or NULL to clear the logger level.
 	 */
 	public function setLevel($level = null) {
-		$this->level = $level;
+		if ($level === null) {
+			$this->level = null;
+			return;
+		}
+		// A name such as "INFO" is accepted: storing the raw string makes the next level check fail.
+		$converted = LoggerLevel::toLevel($level);
+		if ($converted === null) {
+			trigger_error("log4php: Invalid logger level [" . LoggerUtils::toText($level) . "]. Level not changed.", E_USER_WARNING);
+			return;
+		}
+		$this->level = $converted;
 	}
 	
 	/**
@@ -561,7 +575,7 @@ class Logger {
 			if ($configurator instanceof LoggerConfigurator) {
 				return $configurator;
 			} else {
-				trigger_error("log4php: Given configurator object [$configurator] does not implement the LoggerConfigurator interface. Reverting to default configurator.", E_USER_WARNING);
+				trigger_error("log4php: Given configurator object [" . get_class($configurator) . "] does not implement the LoggerConfigurator interface. Reverting to default configurator.", E_USER_WARNING);
 				return new LoggerConfiguratorDefault();
 			}
 		}

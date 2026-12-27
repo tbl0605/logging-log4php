@@ -83,6 +83,52 @@ class LoggerUtilsTest extends PHPUnit_Framework_TestCase {
 	
 		$actual = LoggerUtils::shortenClassName($name, 30);
 		self::assertSame('org\apache\logging\log4php\Foo', $actual);
-	}	
+	}
+
+	public function testToText() {
+		self::assertSame('line', LoggerUtils::toText('line'));
+		self::assertSame('Array', LoggerUtils::toText(array('x')));
+		self::assertSame('Object(stdClass)', LoggerUtils::toText(new stdClass()));
+		self::assertSame('', LoggerUtils::toText(null));
+		self::assertSame('closure', LoggerUtils::toText(function () { return 'closure'; }));
+		self::assertSame('Object(Closure)', LoggerUtils::toText(function () { throw new Exception('closure-failed'); }));
+		self::assertSame('ok', LoggerUtils::toText(new LoggerUtilsTestString()));
+		self::assertSame('Object(LoggerUtilsTestThrow)', LoggerUtils::toText(new LoggerUtilsTestThrow()));
+		self::assertSame('Object(LoggerUtilsTestBadReturn)', LoggerUtils::toText(new LoggerUtilsTestBadReturn()));
+	}
+
+	public function testExportValue() {
+		self::assertSame(var_export(null, true), LoggerUtils::exportValue(null));
+		self::assertSame(var_export(true, true), LoggerUtils::exportValue(true));
+		self::assertSame(var_export('foo', true), LoggerUtils::exportValue('foo'));
+		self::assertSame(var_export(array('x'), true), LoggerUtils::exportValue(array('x')));
+		self::assertSame(var_export(new stdClass(), true), LoggerUtils::exportValue(new stdClass()));
+
+		$circular = new LoggerUtilsTestCircular();
+		self::assertSame('Object(LoggerUtilsTestCircular)', LoggerUtils::exportValue($circular));
+
+		$array = array();
+		$array['self'] = &$array;
+		self::assertSame('Array', LoggerUtils::exportValue($array));
+	}
 	
+}
+
+class LoggerUtilsTestCircular {
+	public $self;
+	public function __construct() {
+		$this->self = $this;
+	}
+}
+
+class LoggerUtilsTestString {
+	public function __toString() { return 'ok'; }
+}
+
+class LoggerUtilsTestThrow {
+	public function __toString() { throw new Exception('tostring-failed'); }
+}
+
+class LoggerUtilsTestBadReturn {
+	public function __toString() { return array('x'); }
 }

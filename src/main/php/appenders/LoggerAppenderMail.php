@@ -75,7 +75,7 @@ class LoggerAppenderMail extends LoggerAppender {
 	
 	public function append(LoggerLoggingEvent $event) {
 		if($this->layout !== null) {
-			$this->body .= $this->layout->format($event);
+			$this->body .= LoggerUtils::toText($this->layout->format($event));
 		}
 	}
 	
@@ -87,10 +87,20 @@ class LoggerAppenderMail extends LoggerAppender {
 			if(!empty($this->body) and $from !== null and $to !== null and $this->layout !== null) {
 				$subject = $this->subject;
 				if(!$this->dry) {
-					mail(
-						$to, $subject, 
-						$this->layout->getHeader() . $this->body . $this->layout->getFooter(),
-						"From: {$from}\r\n");
+					$message = LoggerUtils::toText($this->layout->getHeader()) . $this->body . LoggerUtils::toText($this->layout->getFooter());
+					$error = 'unknown error';
+					set_error_handler(function ($severity, $errorMessage) use (&$error) {
+						$error = trim($errorMessage);
+						return true;
+					});
+					try {
+						$sent = mail($to, $subject, $message, "From: {$from}\r\n");
+					} finally {
+						restore_error_handler();
+					}
+					if ($sent === false) {
+						error_log("log4php: [LoggerAppenderMail]: Failed sending log email: $error");
+					}
 				} else {
 				    echo "DRY MODE OF MAIL APP.: Send mail to: ".$to." with content: ".$this->body;
 				}

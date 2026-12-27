@@ -123,7 +123,7 @@ class LoggerLoggingEvent {
 			$this->logger = $logger;
 			$this->categoryName = $logger->getName();
 		} else {
-			$this->categoryName = strval($logger);
+			$this->categoryName = (is_string($logger) || is_int($logger) || is_float($logger) || is_bool($logger) || $logger === null) ? strval($logger) : LoggerUtils::toText($logger);
 		}
 		$this->level = $level;
 		$this->message = $message;
@@ -169,8 +169,9 @@ class LoggerLoggingEvent {
 					$className = strtolower($hop['class']);
 					if(!empty($className) and ($className == 'logger' or 
 						strtolower(get_parent_class($className)) == 'logger')) {
-						$locationInfo['line'] = $hop['line'];
-						$locationInfo['file'] = $hop['file'];
+						// Not set when the logger is called by an internal function, e.g. array_map().
+						$locationInfo['line'] = isset($hop['line']) ? $hop['line'] : null;
+						$locationInfo['file'] = isset($hop['file']) ? $hop['file'] : null;
 						break;
 					}
 				}
@@ -338,17 +339,31 @@ class LoggerLoggingEvent {
 	}
 	
 	/**
-	 * Serialize this object
+	 * Serialize this object. If the message or the throwable cannot be serialized (e.g. a
+	 * closure in the arguments of the stack trace), their text is serialized instead.
 	 * @return string
 	 */
 	public function toString() {
-		return serialize($this);
+		try {
+			return serialize($this);
+		} catch (Exception $ex) {
+			$copy = clone $this;
+			$copy->message = $this->getRenderedMessage();
+			$copy->renderedMessage = $copy->message;
+			if ($this->throwableInfo !== null) {
+				$copy->throwableInfo = $this->throwableInfo->withoutThrowable();
+			}
+			return serialize($copy);
+		}
 	}
 	
 	/**
+	 * Avoid serialization of the {@link $logger} object.
 	 * @return array
 	 */
 	public function __sleep() {
+		// Freeze the sender NDC: a later reader must not replace it with its own.
+		$this->getNDC();
 		return $this->getSerializablePropertyNames();
 	}
 
@@ -356,6 +371,8 @@ class LoggerLoggingEvent {
 	 * @return array
 	 */
 	public function __serialize() {
+		// Freeze the sender NDC: a later reader must not replace it with its own.
+		$this->getNDC();
 		$data = array();
 		foreach ($this->getSerializablePropertyNames() as $name) {
 			$data[$name] = $this->$name;
@@ -373,7 +390,6 @@ class LoggerLoggingEvent {
 	}
 
 	/**
-	 * Avoid serialization of the {@link $logger} object
 	 * @return array
 	 */
 	private function getSerializablePropertyNames() {

@@ -46,7 +46,7 @@ class LoggerPatternConverterMDC extends LoggerPatternConverter {
 			$buff = array();
 			$map = $event->getMDCMap();
 			foreach($map as $key => $value) {
-				$buff []= "$key=$value";
+				$buff []= $key . '=' . LoggerUtils::toText($value);
 			}
 			return implode(', ', $buff);
 		}

@@ -80,6 +80,9 @@ class LoggerFilterStringMatch extends LoggerFilter {
 		if($msg === null or $this->stringToMatch === null) {
 			return LoggerFilter::NEUTRAL;
 		}
+		if (!is_string($msg)) {
+			$msg = LoggerUtils::toText($msg);
+		}
 		
 		if(strpos($msg, $this->stringToMatch) !== false ) {
 			return ($this->acceptOnMatch) ? LoggerFilter::ACCEPT : LoggerFilter::DENY;

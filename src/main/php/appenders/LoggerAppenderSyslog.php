@@ -219,9 +219,32 @@ class LoggerAppenderSyslog extends LoggerAppender {
 	
 	
 	public function activateOptions() {
+		// Setters accept any value: unusable ones are reported here, once, and replaced by the defaults.
+		if ($this->ident !== null && !is_scalar($this->ident)) {
+			trigger_error("log4php: Invalid syslog ident provided: " . LoggerUtils::toText($this->ident) . ". Using the default ident.", E_USER_WARNING);
+			$this->ident = "Apache log4php";
+		}
+		if ($this->priority !== null && !is_scalar($this->priority)) {
+			trigger_error("log4php: Invalid syslog priority provided: " . LoggerUtils::toText($this->priority) . ".", E_USER_WARNING);
+			$this->priority = null;
+		}
+		if ($this->facility !== null && !is_scalar($this->facility)) {
+			trigger_error("log4php: Invalid syslog facility provided: " . LoggerUtils::toText($this->facility) . ". Using USER.", E_USER_WARNING);
+			$this->facility = 'USER';
+		}
+		if ($this->option === null || !is_scalar($this->option)) {
+			trigger_error("log4php: Invalid syslog option provided: " . LoggerUtils::toText($this->option) . ". Using PID|CONS.", E_USER_WARNING);
+			$this->option = 'PID|CONS';
+		}
+		
 		$this->intPriority = $this->parsePriority();
 		$this->intOption   = $this->parseOption();
 		$this->intFacility = $this->parseFacility();
+		
+		// An invalid priority has already been reported by parsePriority().
+		if (empty($this->priority) && $this->isPriorityOverridden()) {
+			trigger_error("log4php: Syslog parameter 'overridePriority' requires 'priority' to be set. Using the priority of the event level.", E_USER_WARNING);
+		}
 		
 		$this->closed = false;
 	}
@@ -244,19 +267,29 @@ class LoggerAppenderSyslog extends LoggerAppender {
 	 */
 	public function append(LoggerLoggingEvent $event) {
 		$priority = $this->getSyslogPriority($event->getLevel());
-		$message = $this->layout->format($event);
+		$message = LoggerUtils::toText($this->layout->format($event));
 	
-		openlog($this->ident, $this->intOption, $this->intFacility);
+		openlog((string) $this->ident, $this->intOption, $this->intFacility);
 		syslog($priority, $message);
 		closelog();
 	}
 	
 	/** Determines which syslog priority to use based on the given level. */
 	private function getSyslogPriority(LoggerLevel $level) {
-		if($this->overridePriority) {
+		// Without a valid priority, syslog() would read null as the most urgent one.
+		if($this->intPriority !== null && $this->isPriorityOverridden()) {
 			return $this->intPriority;
 		}
 		return $level->getSyslogEquivalent();
+	}
+
+	/** Configuration files provide strings: "false", "off" or "no" must not be read as true. */
+	private function isPriorityOverridden() {
+		try {
+			return LoggerOptionConverter::toBooleanEx($this->overridePriority);
+		} catch (LoggerException $ex) {
+			return (bool) $this->overridePriority;
+		}
 	}
 	
 	/** Parses a syslog option string and returns the correspodning int value. */
@@ -277,16 +310,20 @@ class LoggerAppenderSyslog extends LoggerAppender {
 		return $value;
 	}
 	
-	/** Parses the facility string and returns the corresponding int value. */
+	/**
+	 * Parses the facility string and returns the corresponding int value.
+	 * Returns LOG_USER if the facility is not set or not known on this system.
+	 */
 	private function parseFacility() {
 		if (!empty($this->facility)) {   
 			$constant = "LOG_" . trim($this->facility);
 			if (defined($constant)) {
 				return constant($constant);
 			} else {
-				trigger_error("log4php: Invalid syslog facility provided: {$this->facility}.", E_USER_WARNING);
+				trigger_error("log4php: Invalid syslog facility provided: {$this->facility}. Using USER.", E_USER_WARNING);
 			}
 		}
+		return LOG_USER;
 	}
 
 	/** Parses the priority string and returns the corresponding int value. */

@@ -59,6 +59,10 @@ class LoggerRendererMap {
 	 * 		perform the rendering.
 	 */
 	public function addRenderer($renderedClass, $renderingClass) {
+		if (!is_string($renderedClass) || !is_string($renderingClass)) {
+			trigger_error("log4php: Failed adding renderer. Class names must be strings.", E_USER_WARNING);
+			return;
+		}
 		// Check the rendering class exists
 		if (!class_exists($renderingClass)) {
 			trigger_error("log4php: Failed adding renderer. Rendering class [$renderingClass] not found.");
@@ -91,6 +95,10 @@ class LoggerRendererMap {
 	 * 		perform the rendering.
 	 */
 	public function setDefaultRenderer($renderingClass) {
+		if (!is_string($renderingClass)) {
+			trigger_error("log4php: Failed setting default renderer. Class name must be a string.", E_USER_WARNING);
+			return;
+		}
 		// Check the class exists
 		if (!class_exists($renderingClass)) {
 			trigger_error("log4php: Failed setting default renderer. Rendering class [$renderingClass] not found.");
@@ -130,15 +138,27 @@ class LoggerRendererMap {
 		}
 		
 		// For objects, try to find a renderer in the map
-		if(is_object($input)) {
-			$renderer = $this->getByClassName(get_class($input));
-			if (isset($renderer)) {
-				return $renderer->render($input);
+		try {
+			if(is_object($input)) {
+				$renderer = $this->getByClassName(get_class($input));
+				if (isset($renderer)) {
+					$rendered = $renderer->render($input);
+				} else {
+					$rendered = $this->defaultRenderer->render($input);
+				}
+			} else {
+				// Fall back to the default renderer
+				$rendered = $this->defaultRenderer->render($input);
 			}
+		} catch (Throwable $e) {
+			// A renderer failure must not abort the request.
+			return LoggerUtils::toText($input);
 		}
-		
-		// Fall back to the default renderer
-		return $this->defaultRenderer->render($input);
+
+		if ($rendered === null || is_string($rendered)) {
+			return $rendered;
+		}
+		return LoggerUtils::toText($rendered);
 	}
 
 	/**
@@ -182,5 +202,8 @@ class LoggerRendererMap {
 		$this->defaultRenderer = new LoggerRendererDefault();
 		$this->clear();
 		$this->addRenderer('Exception', 'LoggerRendererException');
+		// PHP 7+: TypeError, DivisionByZeroError... are not exceptions. The default renderer would
+		// dump the arguments of the whole stack trace, including passwords.
+		$this->addRenderer('Error', 'LoggerRendererException');
 	}
 }

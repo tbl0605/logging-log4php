@@ -63,14 +63,23 @@ class LoggerConfigurationAdapterINI implements LoggerConfigurationAdapter {
 	 * @throws LoggerException
 	 */
 	private function load($url) {
-		if (!file_exists($url)) {
+		if (!@file_exists($url)) {
 			throw new LoggerException("File [$url] does not exist.");
 		}
 		
-		$properties = @parse_ini_file($url, true);
+		// error_get_last() is not updated when the application error handler returns true.
+		$error = 'unknown error';
+		set_error_handler(function ($severity, $message) use (&$error) {
+			$error = trim($message);
+			return true;
+		});
+		try {
+			$properties = parse_ini_file($url, true);
+		} finally {
+			restore_error_handler();
+		}
 		if ($properties === false) {
-			$error = error_get_last();
-			throw new LoggerException("Error parsing configuration file: {$error['message']}");
+			throw new LoggerException("Error parsing configuration file: $error");
 		}
 		
 		return $properties;

@@ -84,17 +84,25 @@ class LoggerAppenderDailyFile extends LoggerAppenderFile {
 		
 		// Check if rollover is needed
 		else if ($this->currentDate !== $eventDate) {
-			$this->currentDate = $eventDate;
-			
 			// Close the file if it's open.
 			// Note: $this->close() is not called here because it would set
 			//       $this->closed to true and the appender would not receive
 			//       any more logging requests
+			// Flush or spill pending lines against the current day's file
+			// before switching, so they are not attributed to the next day.
+			$this->flushOrSpillPending();
 			if (is_resource($this->fp)) {
-				$this->write($this->layout->getFooter());
-				fclose($this->fp);
+				$this->writeFooter();
+				if ($this->hasPendingOutput()) {
+					$this->flushOrSpillPending();
+				}
+				$this->resetFileHandle();
+			} else if ($this->hasPendingOutput()) {
+				$this->flushOrSpillPending();
 			}
+			$this->currentDate = $eventDate;
 			$this->fp = null;
+			$this->inOpenFailure = false;
 		}
 	
 		parent::append($event);

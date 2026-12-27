@@ -72,7 +72,7 @@ class LoggerOptionConverter {
 				return $value;
 			}
 			if (!is_scalar($value)) {
-				throw new LoggerException("Given value [" . var_export($value, true) . "] cannot be converted to boolean.");
+				throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to boolean.");
 			}
 			$value = strtolower(trim((string) $value));
 			if (in_array($value, self::$trueValues)) {
@@ -83,7 +83,7 @@ class LoggerOptionConverter {
 			}
 		}
 		
-		throw new LoggerException("Given value [" . var_export($value, true) . "] cannot be converted to boolean.");
+		throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to boolean.");
 	}
 	
 	/** 
@@ -94,11 +94,15 @@ class LoggerOptionConverter {
 		if (is_integer($value)) {
 			return $value;
 		}
+		// Casting INF, NAN or a large float raises a warning since PHP 8.5. Numeric strings are left to the comparison below.
+		if (is_float($value) && (!is_finite($value) || $value < PHP_INT_MIN || $value >= PHP_INT_MAX)) {
+			throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to integer.");
+		}
 		if (is_numeric($value) && ($value == (int) $value)) {
 			return (int) $value;
 		}
 	
-		throw new LoggerException("Given value [" . var_export($value, true) . "] cannot be converted to integer.");
+		throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to integer.");
 	}
 	
 	/** Converts $value to a number (int or float), or throws an exception if not possible. */
@@ -110,7 +114,7 @@ class LoggerOptionConverter {
 			return $value + 0;
 		}
 	
-		throw new LoggerException("Given value [" . var_export($value, true) . "] cannot be converted to number.");
+		throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to number.");
 	}
 	
 	/**
@@ -121,11 +125,14 @@ class LoggerOptionConverter {
 		if (is_integer($value) && $value > 0) {
 			return $value;
 		}
+		if (is_float($value) && (!is_finite($value) || $value >= PHP_INT_MAX)) {
+			throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to a positive integer.");
+		}
 		if (is_numeric($value) && ($value == (int) $value) && $value > 0) {
 			return (int) $value;
 		}
 	
-		throw new LoggerException("Given value [" . var_export($value, true) . "] cannot be converted to a positive integer.");
+		throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to a positive integer.");
 	}
 
 	/** Converts the value to a level. Throws an exception if not possible. */
@@ -135,7 +142,7 @@ class LoggerOptionConverter {
 		}
 		$level = LoggerLevel::toLevel($value);
 		if ($level === null) {
-			throw new LoggerException("Given value [" . var_export($value, true) . "] cannot be converted to a logger level.");
+			throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to a logger level.");
 		}
 		return $level;
 	}
@@ -162,31 +169,23 @@ class LoggerOptionConverter {
 			throw new LoggerException("Empty value cannot be converted to a file size.");
 		}
 		
+		if (!is_numeric($value) && !is_string($value)) {
+			throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to a file size.");
+		}
+		
+		$size = null;
 		if (is_numeric($value)) {
-			return (int) $value;
+			$size = $value + 0;
+		} else if (preg_match('/^([0-9]+\.?[0-9]*|\.[0-9]+)(KB|MB|GB)$/', strtoupper(trim($value)), $matches)) {
+			$units = array('KB' => 1024, 'MB' => 1048576, 'GB' => 1073741824);
+			$size = $matches[1] * $units[$matches[2]];
 		}
 		
-		if (!is_string($value)) {
-			throw new LoggerException("Given value [" . var_export($value, true) . "] cannot be converted to a file size.");
+		// The range is checked before the cast. NULL and NAN are rejected too.
+		if (!($size >= 1 && $size < PHP_INT_MAX)) {
+			throw new LoggerException("Given value [$value] cannot be converted to a file size.");
 		}
-		
-		$str = strtoupper(trim($value));
-		$count = preg_match('/^([0-9.]+)(KB|MB|GB)?$/', $str, $matches);
-		
-		if ($count > 0) {
-			$size = $matches[1];
-			$unit = $matches[2];
-			
-			switch($unit) {
-				case 'KB': $size *= pow(1024, 1); break;
-				case 'MB': $size *= pow(1024, 2); break;
-				case 'GB': $size *= pow(1024, 3); break;
-			}
-			
-			return (int) $size;
-		}
-		
-		throw new LoggerException("Given value [$value] cannot be converted to a file size.");
+		return (int) $size;
 	}
 
 	/** 
@@ -204,10 +203,18 @@ class LoggerOptionConverter {
 			return (string) $value;
 		}
 		if (is_object($value) && method_exists($value, '__toString')) {
-			return (string) $value;
+			// Calling __toString() directly: a non-string return is a TypeError on PHP 8.
+			try {
+				$text = $value->__toString();
+			} catch (Throwable $e) {
+				throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to string.");
+			}
+			if (is_string($text)) {
+				return $text;
+			}
 		}
 	
-		throw new LoggerException("Given value [" . var_export($value, true) . "] cannot be converted to string.");
+		throw new LoggerException("Given value [" . LoggerUtils::exportValue($value) . "] cannot be converted to string.");
 	}
 	
 	/**
@@ -234,7 +241,10 @@ class LoggerOptionConverter {
 			$match = trim($match);
 			$search = $matches[0][$key];
 			$replacement = defined($match) ? constant($match) : '';
-			$string = str_replace($search, $replacement, $string);
+			if (!is_scalar($replacement) && $replacement !== null) {
+				$replacement = LoggerUtils::toText($replacement);
+			}
+			$string = str_replace($search, (string) $replacement, $string);
 		}
 		return $string;
 	}

@@ -149,10 +149,24 @@ abstract class LoggerAppender extends LoggerConfigurable {
 
 		$filter = $this->getFirstFilter();
 		while($filter !== null) {
-			switch ($filter->decide($event)) {
-				case LoggerFilter::DENY: return;
-				case LoggerFilter::ACCEPT: return $this->append($event);
-				case LoggerFilter::NEUTRAL: $filter = $filter->getNext();
+			$decision = $filter->decide($event);
+			// Loose comparison is kept for integers, booleans and numeric strings.
+			// An object or an array must not be compared: PHP would raise a notice.
+			if (!is_scalar($decision) && $decision !== null) {
+				$this->warn("Filter [" . get_class($filter) . "] returned an invalid decision [" . LoggerUtils::toText($decision) . "]. Ignored.");
+				$filter = $filter->getNext();
+				continue;
+			}
+			if ($decision == LoggerFilter::DENY) {
+				return;
+			} else if ($decision == LoggerFilter::ACCEPT) {
+				return $this->append($event);
+			} else {
+				// NEUTRAL, or an invalid decision: an invalid one must not block the request.
+				if ($decision != LoggerFilter::NEUTRAL) {
+					$this->warn("Filter [" . get_class($filter) . "] returned an invalid decision [" . LoggerUtils::toText($decision) . "]. Ignored.");
+				}
+				$filter = $filter->getNext();
 			}
 		}
 		$this->append($event);

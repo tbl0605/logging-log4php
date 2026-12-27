@@ -72,18 +72,19 @@ class LoggerAppenderSocket extends LoggerAppender {
 	}
 	
 	public function append(LoggerLoggingEvent $event) {
-		$socket = fsockopen($this->remoteHost, $this->port, $errno, $errstr, $this->timeout);
+		$socket = @fsockopen($this->remoteHost, $this->port, $errno, $errstr, $this->timeout);
 		if ($socket === false) {
-			$this->warn("Could not open socket to {$this->remoteHost}:{$this->port}. Closing appender.");
+			$this->warn("Could not open socket to {$this->remoteHost}:{$this->port}: $errstr ($errno). Closing appender.");
 			$this->closed = true;
 			return;
 		}
 	
-		if (false === fwrite($socket, $this->layout->format($event))) {
+		$text = LoggerUtils::toText($this->layout->format($event));
+		if (false === @fwrite($socket, $text)) {
 			$this->warn("Error writing to socket. Closing appender.");
 			$this->closed = true;
 		}
-		fclose($socket);
+		@fclose($socket);
 	}
 	
 	// ******************************************
@@ -107,7 +108,7 @@ class LoggerAppenderSocket extends LoggerAppender {
 	
 	/** Returns the target host. */
 	public function getRemoteHost() {
-		return $this->getRemoteHost();
+		return $this->remoteHost;
 	}
 	
 	/** Returns the target port. */

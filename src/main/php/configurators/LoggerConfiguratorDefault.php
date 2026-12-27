@@ -147,7 +147,7 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	 */
 	private function parseFile($url) {
 		
-		if (!file_exists($url)) {
+		if (!@file_exists($url)) {
 			throw new LoggerException("File not found at [$url].");
 		}
 		
@@ -161,7 +161,7 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	/** Determines configuration file type based on the file extension. */
 	private function getConfigType($url) {
 		$info = pathinfo($url);
-		$ext = strtolower($info['extension']);
+		$ext = isset($info['extension']) ? strtolower($info['extension']) : '';
 		
 		switch($ext) {
 			case 'xml':
@@ -191,7 +191,7 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			if (isset($threshold)) {
 				$hierarchy->setThreshold($threshold);
 			} else {
-				$this->warn("Invalid threshold value [{$config['threshold']}] specified. Ignoring threshold definition.");
+				$this->warn("Invalid threshold value [" . LoggerUtils::toText($config['threshold']) . "] specified. Ignoring threshold definition.");
 			}
 		}
 		
@@ -200,6 +200,9 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			foreach($config['appenders'] as $name => $appenderConfig) {
 				$this->configureAppender($name, $appenderConfig);
 			}
+		} else if (isset($config['appenders'])) {
+			$type = gettype($config['appenders']);
+			$this->warn("Invalid appenders configuration. Expected an array, found <$type>. Ignoring appenders definition.");
 		}
 		
 		// Configure root logger 
@@ -212,6 +215,9 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			foreach($config['loggers'] as $loggerName => $loggerConfig) {
 				$this->configureOtherLogger($hierarchy, $loggerName, $loggerConfig);
 			}
+		} else if (isset($config['loggers'])) {
+			$type = gettype($config['loggers']);
+			$this->warn("Invalid loggers configuration. Expected an array, found <$type>. Ignoring loggers definition.");
 		}
 
 		// Configure renderers
@@ -219,6 +225,9 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			foreach($config['renderers'] as $rendererConfig) {
 				$this->configureRenderer($hierarchy, $rendererConfig);
 			}
+		} else if (isset($config['renderers'])) {
+			$type = gettype($config['renderers']);
+			$this->warn("Invalid renderers configuration. Expected an array, found <$type>. Ignoring renderers definition.");
 		}
 		
 		if (isset($config['defaultRenderer'])) {
@@ -227,12 +236,17 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	}
 	
 	private function configureRenderer(LoggerHierarchy $hierarchy, $config) {
-		if (empty($config['renderingClass'])) {
+		if (!is_array($config)) {
+			$type = gettype($config);
+			$this->warn("Invalid renderer definition. Expected an array, found <$type>. Skipping renderer definition.");
+			return;
+		}
+		if (empty($config['renderingClass']) || !is_string($config['renderingClass'])) {
 			$this->warn("Rendering class not specified. Skipping renderer definition.");
 			return;
 		}
 		
-		if (empty($config['renderedClass'])) {
+		if (empty($config['renderedClass']) || !is_string($config['renderedClass'])) {
 			$this->warn("Rendered class not specified. Skipping renderer definition.");
 			return;
 		}
@@ -242,7 +256,7 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	}
 	
 	private function configureDefaultRenderer(LoggerHierarchy $hierarchy, $class) {
-		if (empty($class)) {
+		if (empty($class) || !is_string($class)) {
 			$this->warn("Rendering class not specified. Skipping default renderer definition.");
 			return;
 		}
@@ -265,10 +279,12 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			$this->warn("Invalid configuration provided for appender [$name]. Expected an array, found <$type>. Skipping appender definition.");
 			return;
 		}
+		// PHP converts a numeric name to an integer, which the appender name does not accept.
+		$name = (string) $name;
 		
 		// Parse appender class
-		$class = $config['class'];
-		if (empty($class)) {
+		$class = isset($config['class']) ? $config['class'] : '';
+		if (empty($class) || !is_string($class)) {
 			$this->warn("No class given for appender [$name]. Skipping appender definition.");
 			return;
 		}
@@ -290,7 +306,7 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			if ($threshold instanceof LoggerLevel) {
 				$appender->setThreshold($threshold);
 			} else {
-				$this->warn("Invalid threshold value [{$config['threshold']}] specified for appender [$name]. Ignoring threshold definition.");
+				$this->warn("Invalid threshold value [" . LoggerUtils::toText($config['threshold']) . "] specified for appender [$name]. Ignoring threshold definition.");
 			}
 		}
 		
@@ -304,11 +320,17 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			foreach($config['filters'] as $filterConfig) {
 				$this->createAppenderFilter($appender, $filterConfig);
 			}
+		} else if (isset($config['filters'])) {
+			$type = gettype($config['filters']);
+			$this->warn("Invalid filters specified for appender [$name]. Expected an array, found <$type>. Ignoring filters definition.");
 		}
 		
 		// Set options if any
-		if (isset($config['params'])) {
+		if (isset($config['params']) && is_array($config['params'])) {
 			$this->setOptions($appender, $config['params']);
+		} else if (isset($config['params'])) {
+			$type = gettype($config['params']);
+			$this->warn("Invalid parameters specified for appender [$name]. Expected an array, found <$type>. Ignoring parameters.");
 		}
 
 		// Activate and save for later linking to loggers
@@ -323,8 +345,13 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	 */
 	private function createAppenderLayout(LoggerAppender $appender, $config) {
 		$name = $appender->getName();
-		$class = $config['class'];
-		if (empty($class)) {
+		if (!is_array($config)) {
+			$type = gettype($config);
+			$this->warn("Invalid layout configuration for appender [$name]. Expected an array, found <$type>. Reverting to default layout.");
+			return;
+		}
+		$class = isset($config['class']) ? $config['class'] : '';
+		if (empty($class) || !is_string($class)) {
 			$this->warn("Layout class not specified for appender [$name]. Reverting to default layout.");
 			return;
 		}
@@ -339,11 +366,20 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			return;
 		}
 		
-		if (isset($config['params'])) {
+		if (isset($config['params']) && is_array($config['params'])) {
 			$this->setOptions($layout, $config['params']);
+		} else if (isset($config['params'])) {
+			$type = gettype($config['params']);
+			$this->warn("Invalid parameters specified for the layout of appender [$name]. Expected an array, found <$type>. Ignoring parameters.");
 		}
 		
-		$layout->activateOptions();
+		try {
+			$layout->activateOptions();
+		} catch (LoggerException $e) {
+			// A layout which cannot be activated must not abort the configuration.
+			$this->warn("Layout of appender [$name] cannot be activated: {$e->getMessage()}. Reverting to default layout.");
+			return;
+		}
 		$appender->setLayout($layout);
 	}
 	
@@ -355,7 +391,16 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	 */
 	private function createAppenderFilter(LoggerAppender $appender, $config) {
 		$name = $appender->getName();
-		$class = $config['class'];
+		if (!is_array($config)) {
+			$type = gettype($config);
+			$this->warn("Invalid filter configuration on appender [$name]. Expected an array, found <$type>. Skipping filter definition.");
+			return;
+		}
+		$class = isset($config['class']) ? $config['class'] : '';
+		if ($class !== '' && !is_string($class)) {
+			$this->warn("Invalid filter class specified on appender [$name]. Skipping filter definition.");
+			return;
+		}
 		if (!class_exists($class)) {
 			$this->warn("Nonexistent filter class [$class] specified on appender [$name]. Skipping filter definition.");
 			return;
@@ -367,8 +412,11 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			return;
 		}
 	
-		if (isset($config['params'])) {
+		if (isset($config['params']) && is_array($config['params'])) {
 			$this->setOptions($filter, $config['params']);
+		} else if (isset($config['params'])) {
+			$type = gettype($config['params']);
+			$this->warn("Invalid parameters specified for filter [$class] on appender [$name]. Expected an array, found <$type>. Ignoring parameters.");
 		}
 	
 		$filter->activateOptions();
@@ -380,6 +428,11 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	 * @see configureLogger() 
 	 */
 	private function configureRootLogger(LoggerHierarchy $hierarchy, $config) {
+		if (!is_array($config)) {
+			$type = gettype($config);
+			$this->warn("Invalid configuration provided for the root logger. Expected an array, found <$type>. Ignoring root logger definition.");
+			return;
+		}
 		$logger = $hierarchy->getRootLogger();
 		$this->configureLogger($logger, $config);
 	}
@@ -390,6 +443,13 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	 */
 	private function configureOtherLogger(LoggerHierarchy $hierarchy, $name, $config) {
 		// Get logger from hierarchy (this creates it if it doesn't already exist)
+		if (!is_array($config)) {
+			$type = gettype($config);
+			$this->warn("Invalid configuration provided for logger [$name]. Expected an array, found <$type>. Ignoring logger definition.");
+			return;
+		}
+		// PHP converts a numeric name to an integer, which Logger::getLogger() does not accept.
+		$name = (string) $name;
 		$logger = $hierarchy->getLogger($name);
 		$this->configureLogger($logger, $config);
 	}
@@ -409,13 +469,20 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 			if (isset($level)) {
 				$logger->setLevel($level);
 			} else {
-				$this->warn("Invalid level value [{$config['level']}] specified for logger [$loggerName]. Ignoring level definition.");
+				$this->warn("Invalid level value [" . LoggerUtils::toText($config['level']) . "] specified for logger [$loggerName]. Ignoring level definition.");
 			}
 		}
 		
 		// Link appenders to logger
-		if (isset($config['appenders'])) {
+		if (isset($config['appenders']) && is_scalar($config['appenders'])) {
+			$type = gettype($config['appenders']);
+			$this->warn("Invalid appenders specified for logger [$loggerName]. Expected an array, found <$type>. Ignoring appenders definition.");
+		} else if (isset($config['appenders'])) {
 			foreach($config['appenders'] as $appenderName) {
+				if (!is_string($appenderName) && !is_int($appenderName)) {
+					$this->warn("Invalid appender name [" . LoggerUtils::toText($appenderName) . "] linked to logger [$loggerName].");
+					continue;
+				}
 				if (isset($this->appenders[$appenderName])) {
 					$logger->addAppender($this->appenders[$appenderName]);
 				} else {
@@ -430,7 +497,7 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 				$additivity = LoggerOptionConverter::toBooleanEx($config['additivity'], null);
 				$logger->setAdditivity($additivity);
 			} catch (Exception $ex) {
-				$this->warn("Invalid additivity value [{$config['additivity']}] specified for logger [$loggerName]. Ignoring additivity setting.");
+				$this->warn("Invalid additivity value [" . LoggerUtils::toText($config['additivity']) . "] specified for logger [$loggerName]. Ignoring additivity setting.");
 			}
 		}
 	}
@@ -461,7 +528,8 @@ class LoggerConfiguratorDefault implements LoggerConfigurator
 	private function setOptions($object, $options) {
 		foreach($options as $name => $value) {
 			$setter = "set$name";
-			if (method_exists($object, $setter)) {
+			// The generic setters of LoggerConfigurable, such as setLevel(), are protected.
+			if (method_exists($object, $setter) && is_callable(array($object, $setter))) {
 				$object->$setter($value);
 			} else {
 				$class = get_class($object);

@@ -77,13 +77,7 @@ class LoggerLevel {
 	 * @return boolean 
 	 */
 	public function equals($other) {
-		if($other instanceof LoggerLevel) {
-			if($this->level == $other->level) {
-				return true;
-			}
-		} else {
-			return false;
-		}
+		return $other instanceof LoggerLevel && $this->level == $other->level;
 	}
 	
 	/**
@@ -227,6 +221,19 @@ class LoggerLevel {
 	 * @return LoggerLevel 
 	 */
 	public static function toLevel($arg, $defaultLevel = null) {
+		// A level object, or an object with a string form, is converted like the original library.
+		if ($arg instanceof LoggerLevel) {
+			$arg = $arg->toString();
+		} else if (is_object($arg)) {
+			if (!method_exists($arg, '__toString')) {
+				return $defaultLevel;
+			}
+			try {
+				$arg = (string) $arg;
+			} catch (Throwable $e) {
+				return $defaultLevel;
+			}
+		}
 		if(is_int($arg)) {
 			switch($arg) {
 				case self::ALL:	return self::getLevelAll();
@@ -239,7 +246,7 @@ class LoggerLevel {
 				case self::OFF:	return self::getLevelOff();
 				default: return $defaultLevel;
 			}
-		} else {
+		} else if (is_string($arg)) {
 			switch(strtoupper($arg)) {
 				case 'ALL':	return self::getLevelAll();
 				case 'TRACE': return self::getLevelTrace();
@@ -251,6 +258,9 @@ class LoggerLevel {
 				case 'OFF':	return self::getLevelOff();
 				default: return $defaultLevel;
 			}
+		} else {
+			// Not a level name or a level value: the default is returned, without a PHP error.
+			return $defaultLevel;
 		}
 	}
 }

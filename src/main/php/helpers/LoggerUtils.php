@@ -33,9 +33,8 @@ class LoggerUtils {
 		'%y' => 'y',
 		'%m' => 'm',
 		'%B' => 'F',
-		'%b' => 'h',
+		'%b' => 'M',
 		'%d' => 'd',
-		'%e' => 'j',
 		'%H' => 'H',
 		'%I' => 'h',
 		'%M' => 'i',
@@ -55,19 +54,14 @@ class LoggerUtils {
 		'%z' => 'O',
 		'%Z' => 'T',
 		'%w' => 'w',
-		'%j' => 'z',
-		'%U' => 'W',
-		'%W' => 'W',
-		'%n' => "\n",
-		'%t' => "\t",
 	);
 	
 	/**
 	 * Formats a timestamp using a strftime-style format string.
 	 *
-	 * Uses strftime() when available (PHP before 8.3). Otherwise converts
-	 * common strftime specifiers to date() format characters. Unrecognized
-	 * specifiers trigger a warning and are left unchanged.
+	 * Uses strftime() when available. Otherwise converts common strftime
+	 * specifiers with date(), in English. Unrecognized specifiers trigger a
+	 * warning and are left unchanged.
 	 *
 	 * @param string $format strftime-style format string
 	 * @param integer $timestamp Unix timestamp
@@ -75,18 +69,53 @@ class LoggerUtils {
 	 */
 	public static function strftime($format, $timestamp) {
 		if (function_exists('strftime')) {
-			return strftime($format, $timestamp);
+			// Deprecated since PHP 8.1 but still available: keep the same output, without the notice.
+			return @strftime($format, $timestamp);
 		}
-		$escaped = str_replace('%%', "\0", $format);
-		$dateFormat = strtr($escaped, self::$strftimeToDate);
-		$dateFormat = str_replace("\0", '%', $dateFormat);
-		if (preg_match('/%(?!%)[a-zA-Z%]/', $dateFormat)) {
+		$unsupported = false;
+		// Only the specifiers are given to date(), which would also interpret the other letters.
+		$result = preg_replace_callback('/%[a-zA-Z%]/', function($match) use ($timestamp, &$unsupported) {
+			$text = self::formatSpecifier($match[0], $timestamp);
+			if ($text === null) {
+				$unsupported = true;
+				return $match[0];
+			}
+			return $text;
+		}, $format);
+		if ($unsupported) {
 			trigger_error(
-				"log4php: strftime format [$format] contains unsupported specifiers on PHP 8.3+. Output may be incorrect.",
+				"log4php: strftime format [$format] contains specifiers which are not supported without strftime(). Output may be incorrect.",
 				E_USER_WARNING
 			);
 		}
-		return date($dateFormat, $timestamp);
+		return $result;
+	}
+	
+	/**
+	 * Formats one strftime specifier with date().
+	 * @return string|null null if the specifier is not supported.
+	 */
+	private static function formatSpecifier($specifier, $timestamp) {
+		if (isset(self::$strftimeToDate[$specifier])) {
+			return date(self::$strftimeToDate[$specifier], $timestamp);
+		}
+		switch ($specifier) {
+			case '%%':
+				return '%';
+			case '%n':
+				return "\n";
+			case '%t':
+				return "\t";
+			case '%e': // Day of the month, padded with a space
+				return sprintf('%2d', date('j', $timestamp));
+			case '%j': // Day of the year, from 001 to 366
+				return sprintf('%03d', date('z', $timestamp) + 1);
+			case '%U': // Week of the year, starting with the first Sunday
+				return sprintf('%02d', (int) ((date('z', $timestamp) + 7 - date('w', $timestamp)) / 7));
+			case '%W': // Week of the year, starting with the first Monday
+				return sprintf('%02d', (int) ((date('z', $timestamp) + 8 - date('N', $timestamp)) / 7));
+		}
+		return null;
 	}
 	
 	/**
@@ -180,6 +209,76 @@ class LoggerUtils {
 		unset($fragment);
 	
 		return implode('\\', $fragments);
+	}
+
+	/**
+	 * Converts any value to a string without raising an error.
+	 *
+	 * A closure is replaced by its result. Arrays and objects which have no string
+	 * representation are not dumped: they can be large or hold sensitive data.
+	 * A failed conversion is replaced by a short placeholder, so a bad value
+	 * cannot abort the request.
+	 *
+	 * @param mixed $value
+	 * @return string
+	 */
+	public static function toText($value) {
+		if ($value instanceof Closure) {
+			try {
+				$value = $value();
+			} catch (Throwable $e) {
+				return 'Object(Closure)';
+			}
+		}
+		if (is_array($value)) {
+			return 'Array';
+		}
+		if (is_object($value)) {
+			if (!method_exists($value, '__toString')) {
+				return 'Object(' . get_class($value) . ')';
+			}
+			try {
+				$text = $value->__toString();
+			} catch (Throwable $e) {
+				return 'Object(' . get_class($value) . ')';
+			}
+			return is_string($text) ? $text : 'Object(' . get_class($value) . ')';
+		}
+		try {
+			return (string) $value;
+		} catch (Throwable $e) {
+			return gettype($value);
+		}
+	}
+
+	/**
+	 * Returns a string representation of a configuration value.
+	 *
+	 * var_export() raises a warning for circular references. That warning must
+	 * not reach the application error handler. When the export cannot be
+	 * completed, a short placeholder is returned instead.
+	 *
+	 * @param mixed $value
+	 * @return string
+	 */
+	public static function exportValue($value) {
+		$failed = false;
+		set_error_handler(function () use (&$failed) {
+			$failed = true;
+			return true;
+		});
+		try {
+			$text = var_export($value, true);
+		} catch (Throwable $e) {
+			$failed = true;
+			$text = null;
+		} finally {
+			restore_error_handler();
+		}
+		if ($failed || !is_string($text)) {
+			return self::toText($value);
+		}
+		return $text;
 	}
 }
 

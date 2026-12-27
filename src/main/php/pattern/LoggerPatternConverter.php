@@ -85,6 +85,9 @@ abstract class LoggerPatternConverter {
 	 */
 	public function format(&$sbuf, $event) {
 		$string = $this->convert($event);
+		if ($string !== null && !is_string($string)) {
+			$string = LoggerUtils::toText($string);
+		}
 		
 		if (!isset($this->formattingInfo)) {
 			$sbuf .= $string;
@@ -101,11 +104,6 @@ abstract class LoggerPatternConverter {
 			return;
 		}
 		
-		if (version_compare(phpversion(), '5.3.0', '>=')) {
-			if ($string instanceof Closure) {
-				$string = $string();
-			}
-		}
 		
 		$len = strlen($string);
 	

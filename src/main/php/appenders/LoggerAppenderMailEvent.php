@@ -82,14 +82,14 @@ class LoggerAppenderMailEvent extends LoggerAppender {
 	public function activateOptions() {
 		if (empty($this->to)) {
 			$this->warn("Required parameter 'to' not set. Closing appender.");
-			$this->close = true;
+			$this->closed = true;
 			return;
 		}
 		
 		$sendmail_from = ini_get('sendmail_from');
 		if (empty($this->from) and empty($sendmail_from)) {
 			$this->warn("Required parameter 'from' not set. Closing appender.");
-			$this->close = true;
+			$this->closed = true;
 			return;
 		}
 		
@@ -114,9 +114,22 @@ class LoggerAppenderMailEvent extends LoggerAppender {
 		$addHeader = empty($this->from) ? '' : "From: {$this->from}\r\n";
 	
 		if(!$this->dry) {
-			$result = mail($this->to, $this->subject, $this->layout->getHeader() . $this->layout->format($event) . $this->layout->getFooter($event), $addHeader);
+			$message = LoggerUtils::toText($this->layout->getHeader()) . LoggerUtils::toText($this->layout->format($event)) . LoggerUtils::toText($this->layout->getFooter($event));
+			$error = 'unknown error';
+			set_error_handler(function ($severity, $errorMessage) use (&$error) {
+				$error = trim($errorMessage);
+				return true;
+			});
+			try {
+				$result = mail($this->to, $this->subject, $message, $addHeader);
+			} finally {
+				restore_error_handler();
+			}
+			if ($result === false) {
+				error_log("log4php: [LoggerAppenderMailEvent]: Failed sending log email: $error");
+			}
 		} else {
-			echo "DRY MODE OF MAIL APP.: Send mail to: ".$this->to." with additional headers '".trim($addHeader)."' and content: ".$this->layout->format($event);
+			echo "DRY MODE OF MAIL APP.: Send mail to: ".$this->to." with additional headers '".trim($addHeader)."' and content: ".LoggerUtils::toText($this->layout->format($event));
 		}
 			
 		ini_set('SMTP', $prevSmtpHost);

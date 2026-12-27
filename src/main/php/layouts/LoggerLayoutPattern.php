@@ -149,6 +149,9 @@ class LoggerLayoutPattern extends LoggerLayout {
 		if (!isset($this->pattern)) {
 			throw new LoggerException("Mandatory parameter 'conversionPattern' is not set.");
 		}
+		if (!is_string($this->pattern)) {
+			throw new LoggerException("Parameter 'conversionPattern' must be a string.");
+		}
 		
 		$parser = new LoggerPatternParser($this->pattern, $this->converterMap);
 		$this->head = $parser->parse();

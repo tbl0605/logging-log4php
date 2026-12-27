@@ -41,6 +41,12 @@ class LoggerAppenderPool {
 	 */
 	public static function add(LoggerAppender $appender) {
 		$name = $appender->getName();
+
+		// A non-scalar name cannot be used as an array key.
+		if (!is_string($name) && !is_int($name)) {
+			trigger_error('log4php: Cannot add appender with a non-scalar name to pool.', E_USER_WARNING);
+			return;
+		}
 		
 		if(empty($name)) {
 			trigger_error('log4php: Cannot add unnamed appender to pool.', E_USER_WARNING);
@@ -61,6 +67,9 @@ class LoggerAppenderPool {
 	 *  exists in the pool.
 	 */
 	public static function get($name) {
+		if (!is_string($name) && !is_int($name)) {
+			return null;
+		}
 		return isset(self::$appenders[$name]) ? self::$appenders[$name] : null;
 	}
 	
@@ -69,6 +78,9 @@ class LoggerAppenderPool {
 	* @param string $name Name of the appender to remove.
 	*/
 	public static function delete($name) {
+		if (!is_string($name) && !is_int($name)) {
+			return;
+		}
 		unset(self::$appenders[$name]);
 	}
 	
@@ -86,6 +98,9 @@ class LoggerAppenderPool {
 	 * @return boolean TRUE if the appender with the given name exists.
 	 */
 	public static function exists($name) {
+		if (!is_string($name) && !is_int($name)) {
+			return false;
+		}
 		return isset(self::$appenders[$name]);
 	}
 

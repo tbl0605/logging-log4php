@@ -76,7 +76,7 @@ class LoggerConfigurationAdapterXML implements LoggerConfigurationAdapter
 	 * @param string $url Input XML.
 	 */
 	private function loadXML($url) {
-		if (!file_exists($url)) {
+		if (!@file_exists($url)) {
 			throw new LoggerException("File [$url] does not exist.");
 		}
 
@@ -91,6 +91,9 @@ class LoggerConfigurationAdapterXML implements LoggerConfigurationAdapter
 			foreach(libxml_get_errors() as $error) {
 				$errorStr .= $error->message;
 			}
+			
+			libxml_clear_errors();
+			libxml_use_internal_errors($oldValue);
 			
 			throw new LoggerException("Error loading configuration file: " . trim($errorStr));
 		}
